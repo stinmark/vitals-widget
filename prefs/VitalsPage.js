@@ -34,7 +34,8 @@ function createVitalGroup(page, settings, type) {
   );
   group.add(enableRow);
 
-  addColorRow(group, settings, `${type}-color`, "VRAM Ring Color");
+  const colorTitle = type === "gpu" ? "VRAM Ring Color" : "Ring Color";
+  addColorRow(group, settings, `${type}-color`, colorTitle);
 
   if (type === "gpu") {
     addColorRow(group, settings, `${type}-second-color`, "GPU Util Ring Color");
