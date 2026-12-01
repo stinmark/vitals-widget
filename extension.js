@@ -228,8 +228,9 @@ const VitalsWidget = GObject.registerClass(
       this._handlerIds.push(
         this._settings.connect("changed::orientation", () => {
           this.orientation = this._settings.get_string("orientation") === "vertical"
-          ? Clutter.Orientation.VERTICAL
-          : Clutter.Orientation.HORIZONTAL;
+            ? Clutter.Orientation.VERTICAL
+            : Clutter.Orientation.HORIZONTAL;
+          this.queue_relayout();
         }),
       );
 
