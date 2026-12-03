@@ -4,7 +4,7 @@ set -e
 
 # Configuration
 UUID="vitalsWidget@ctrln3rd.github.com"
-SCHEMA_NAME="org.gnome.shell.extensions.vitalsWidget.gschema.xml"
+SCHEMA_NAME="org.gnome.shell.extensions.vitalswidget.gschema.xml"
 BUILD_DIR="build"
 ZIP_NAME="${UUID}.zip"
 
