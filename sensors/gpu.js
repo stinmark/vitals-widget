@@ -39,11 +39,14 @@ export class GPUSensor {
       if (
         Gio.File.new_for_path(`${baseDir}/gpu_busy_percent`).query_exists(null)
       ) {
+        // Keep one GPU family, the intel path is a clock not a percent
+        if (this._gpuType === "intel") this._gpuPaths = [];
         this._gpuPaths.push(`${baseDir}/gpu_busy_percent`);
         this._gpuType = "amd_sysfs";
       }
       // Check for Intel (i915/xe drivers often expose 'busy' info differently)
       else if (
+        this._gpuType !== "amd_sysfs" &&
         Gio.File.new_for_path(
           `${baseDir}/gt/gt0/rps_act_freq_mhz`,
         ).query_exists(null)
