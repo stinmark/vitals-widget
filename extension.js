@@ -507,26 +507,35 @@ const VitalsWidget = GObject.registerClass(
       }
       if (!this._settings.get_boolean(`show-${type}`)) return;
 
+      // Read once right away instead of waiting a full interval
+      this._pollVital(type);
+
       const interval = this._settings.get_int(`${type}-update-interval`);
       const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, interval, () => {
-        const vital = this._vitals.get(type);
-        const sensor = this._sensors.get(type);
-        if (this._vitals.size > 0 && vital && vital.visible && sensor) {
-          sensor
-            .getValue()
-            .then((value) => {
-              vital.update(value);
-            })
-            .catch((err) => {
-              console.error(`[VitalsWidget] Error getting ${type} value:`, err);
-              vital.update(0);
-            });
-          return GLib.SOURCE_CONTINUE;
-        }
-        this._intervals.delete(type);
+        if (this._pollVital(type)) return GLib.SOURCE_CONTINUE;
         return GLib.SOURCE_REMOVE;
       });
       this._intervals.set(type, id);
+    }
+
+    // Returns false when the timer should stop
+    _pollVital(type) {
+      const vital = this._vitals.get(type);
+      const sensor = this._sensors.get(type);
+      if (this._vitals.size > 0 && vital && vital.visible && sensor) {
+        sensor
+          .getValue()
+          .then((value) => {
+            vital.update(value);
+          })
+          .catch((err) => {
+            console.error(`[VitalsWidget] Error getting ${type} value:`, err);
+            vital.update(0);
+          });
+        return true;
+      }
+      this._intervals.delete(type);
+      return false;
     }
 
     _clearTimers() {
