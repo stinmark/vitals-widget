@@ -223,8 +223,8 @@ export const VitalItem = GObject.registerClass(
 
         if (this._label) {
           let labelText = `${Math.round(this._currentValue)}%`;
-          if (this._type === "gpu" && this._sensor._gpuUtil !== undefined) {
-            labelText = `${Math.round(this._currentValue)}%/${this._sensor._gpuUtil}%`;
+          if (this._type === "gpu" && this._sensor._gpuUtil > 0) {
+            labelText = `${Math.round(this._currentValue)}%/${Math.round(this._sensor._gpuUtil)}%`;
           } else if (this._type === "temp") {
             if (this._currentValue === 0) {
               labelText = "⏸";
