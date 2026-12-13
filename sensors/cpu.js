@@ -11,6 +11,8 @@ export class CPUSensor {
   _lastIdle = 0;
   _currentUsage = 0;
   _cores = 0;
+  _physicalCores = 0;
+  _sockets = 0;
   _modelName = "Unknown";
 
   constructor() {
@@ -44,8 +46,17 @@ export class CPUSensor {
     const details = [
       { label: "Usage", value: `${Math.round(this._currentUsage)}%` },
       { label: "Model", value: this._modelName },
-      { label: "Cores", value: this._cores.toString() },
+      {
+        label: "Cores",
+        value: (this._physicalCores || this._cores).toString(),
+      },
     ];
+    if (this._physicalCores > 0) {
+      details.push(
+        { label: "Threads", value: this._cores.toString() },
+        { label: "Sockets", value: this._sockets.toString() },
+      );
+    }
 
     // Fetch Frequency Details by averaging all cores
     let totalFreqKHz = 0;
@@ -96,6 +107,8 @@ export class CPUSensor {
       const data = new TextDecoder().decode(contents);
       const lines = data.split("\n");
       let coreCount = 0;
+      let coresPerSocket = 0;
+      const sockets = new Set();
 
       for (const line of lines) {
         if (line.startsWith("model name")) {
@@ -103,11 +116,22 @@ export class CPUSensor {
           if (match && this._modelName === "Unknown") {
             this._modelName = match[1].trim();
           }
+        } else if (line.startsWith("physical id")) {
+          const match = line.match(/:\s*(\d+)/);
+          if (match) sockets.add(parseInt(match[1]));
+        } else if (line.startsWith("cpu cores")) {
+          const match = line.match(/:\s*(\d+)/);
+          if (match) coresPerSocket = parseInt(match[1]);
         } else if (line.startsWith("processor")) {
           coreCount++;
         }
       }
       this._cores = coreCount;
+      // The logical count includes hyperthreads (16c/32t -> 32)
+      if (coresPerSocket > 0 && sockets.size > 0) {
+        this._physicalCores = coresPerSocket * sockets.size;
+        this._sockets = sockets.size;
+      }
     } catch (e) {
       // Ignore errors
     }
