@@ -223,26 +223,28 @@ export const VitalItem = GObject.registerClass(
 
         if (this._label) {
           let labelText = `${Math.round(this._currentValue)}%`;
-          if (this._type === "gpu" && this._sensor._gpuUtil !== undefined) {
-            labelText = `${Math.round(this._currentValue)}%/${this._sensor._gpuUtil}%`;
+          if (this._type === "gpu" && this._sensor._gpuUtil > 0) {
+            labelText = `${Math.round(this._currentValue)}%/${Math.round(this._sensor._gpuUtil)}%`;
           } else if (this._type === "temp") {
-            if (this._currentValue === 0) {
-              labelText = "⏸";
-            } else if (this._currentValue === 100) {
-              labelText = "⚠";
-            } else {
-              const unit = this._settings.get_string("temp-unit");
-              if (unit === "celcius" || unit === "fahrenheit") {
-                // Calculate Celsius from percentage: (percentage * range / 100) + min
-                // range = 90 - 35 = 55
-                const celsius = this._currentValue * 0.55 + 35;
-                if (unit === "fahrenheit") {
-                  const fahrenheit = (celsius * 9) / 5 + 32;
-                  labelText = `${Math.round(fahrenheit)}°F`;
-                } else {
-                  labelText = `${Math.round(celsius)}°C`;
+            // No reading yet
+            const celsius = this._sensor._peakTemp;
+            if (celsius > 0) {
+              if (this._currentValue === 100) {
+                labelText = "⚠";
+              } else {
+                const unit = this._settings.get_string("temp-unit");
+                if (unit === "celcius" || unit === "fahrenheit") {
+                  // Use the real peak, the ring percentage rounds twice
+                  if (unit === "fahrenheit") {
+                    const fahrenheit = (celsius * 9) / 5 + 32;
+                    labelText = `${Math.round(fahrenheit)}°F`;
+                  } else {
+                    labelText = `${Math.round(celsius)}°C`;
+                  }
                 }
               }
+            } else {
+              labelText = "⏸";
             }
           }
           this._label.set_text(labelText);

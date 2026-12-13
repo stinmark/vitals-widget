@@ -1,6 +1,12 @@
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 
+Gio._promisify(
+  Gio.Subprocess.prototype,
+  "communicate_utf8_async",
+  "communicate_utf8_finish",
+);
+
 export class GPUSensor {
   _gpuType = "none";
   _gpuPaths = [];
@@ -9,6 +15,7 @@ export class GPUSensor {
   _maxErrors = 5;
   _disabled = false;
   _currentUsage = 0;
+  _gpuUtil = 0;
   _gpuCount = 0;
 
   constructor() {
@@ -32,11 +39,14 @@ export class GPUSensor {
       if (
         Gio.File.new_for_path(`${baseDir}/gpu_busy_percent`).query_exists(null)
       ) {
+        // Keep one GPU family, the intel path is a clock not a percent
+        if (this._gpuType === "intel") this._gpuPaths = [];
         this._gpuPaths.push(`${baseDir}/gpu_busy_percent`);
         this._gpuType = "amd_sysfs";
       }
       // Check for Intel (i915/xe drivers often expose 'busy' info differently)
       else if (
+        this._gpuType !== "amd_sysfs" &&
         Gio.File.new_for_path(
           `${baseDir}/gt/gt0/rps_act_freq_mhz`,
         ).query_exists(null)
@@ -73,16 +83,24 @@ export class GPUSensor {
             ],
             Gio.SubprocessFlags.STDOUT_PIPE,
           );
-          const [success, stdout] = proc.communicate_utf8(null, null);
+          // Resolves to [stdout, stderr], the old [success, stdout] read
+          // stderr
+          const [stdout] = await proc.communicate_utf8_async(null, null);
           usages = [];
+          const utils = [];
           if (stdout) {
             const lines = stdout.trim().split("\n");
             lines.forEach((line) => {
               const [memUsed, memTotal, gpuUtil] = line.split(", ").map(Number);
-              this._gpuUtil = gpuUtil || 0;
+              utils.push(gpuUtil || 0);
               usages.push(memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : 0);
             });
           }
+          // Average all GPUs, not just the last line
+          this._gpuUtil =
+            utils.length > 0
+              ? Math.round(utils.reduce((a, b) => a + b, 0) / utils.length)
+              : 0;
           break;
         case "intel":
         case "amd_sysfs":
@@ -135,7 +153,7 @@ export class GPUSensor {
               Gio.SubprocessFlags.STDOUT_PIPE,
             );
 
-            const [success, stdout] = proc.communicate_utf8(null, null);
+            const [stdout] = await proc.communicate_utf8_async(null, null);
             if (stdout) {
               const lines = stdout.trim().split("\n");
               lines.forEach((line, idx) => {
