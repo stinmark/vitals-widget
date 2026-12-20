@@ -29,6 +29,7 @@ export class TempSensor {
   _discovered = false;
   _lastReadings = new Map();
   _peakTemp = 0;
+  _peakCrit = null;
 
   // Returns the "Hottest Critical Sensor" percentage.
   async getValue() {
@@ -37,6 +38,7 @@ export class TempSensor {
       this._sensors.map((s) => this._readSensor(s)),
     );
     let currentMax = 0;
+    let currentCrit = null;
 
     for (const reading of readings) {
       if (!reading) continue;
@@ -46,15 +48,22 @@ export class TempSensor {
       });
       // Only CPU and GPU drive the main "Health" percentage
       if (reading.category === "CPU" || reading.category === "GPU") {
-        if (reading.value > currentMax) currentMax = reading.value;
+        if (reading.value > currentMax) {
+          currentMax = reading.value;
+          currentCrit = reading.crit ?? null;
+        }
       }
     }
 
     this._peakTemp = currentMax;
+    this._peakCrit = currentCrit;
     if (currentMax === 0) return 0;
-    // Normalize percentage based on the hottest critical component
-    const pct =
-      ((currentMax - this.MIN_TEMP) / (this.MAX_TEMP - this.MIN_TEMP)) * 100;
+    // Scale against the chip's own crit, MAX_TEMP stays the fallback
+    const crit =
+      currentCrit > this.MIN_TEMP && currentCrit < 150
+        ? currentCrit
+        : this.MAX_TEMP;
+    const pct = ((currentMax - this.MIN_TEMP) / (crit - this.MIN_TEMP)) * 100;
     return Math.max(0, Math.min(100, pct));
   }
 
@@ -64,6 +73,12 @@ export class TempSensor {
       { label: "System Peak", value: `${Math.round(this._peakTemp)} °C` },
       { label: "Condition", value: this.getCondition() },
     ];
+    if (this._peakCrit) {
+      details.push({
+        label: "Critical",
+        value: `${Math.round(this._peakCrit)} °C`,
+      });
+    }
     // Sort: CPU first, then GPU, then Drive, then Board. Highest temps first within groups.
     const categories = ["CPU", "GPU", "Drive", "Board"];
     for (const cat of categories) {
@@ -110,12 +125,17 @@ export class TempSensor {
               const rawLabel = await this._readTextFile(
                 `${path}/temp${idx}_label`,
               );
+              const rawCrit = await this._readTextFile(
+                `${path}/temp${idx}_crit`,
+              );
+              const crit = parseInt(rawCrit, 10) / 1000;
               this._sensors.push({
                 path: `${path}/${file}`,
                 label: rawLabel
                   ? `${chipName} - ${rawLabel}`
                   : `${chipName} T${idx}`,
                 category,
+                crit: crit > 0 ? crit : null,
               });
             }),
           );
@@ -147,7 +167,12 @@ export class TempSensor {
     if (!raw) return null;
     const val = parseInt(raw, 10) / 1000;
     if (isNaN(val) || val <= 5 || val > 120) return null;
-    return { label: sensor.label, value: val, category: sensor.category };
+    return {
+      label: sensor.label,
+      value: val,
+      category: sensor.category,
+      crit: sensor.crit,
+    };
   }
 
   async _readTextFile(path) {
